@@ -1,0 +1,6 @@
+python-docx
+openai
+anthropic
+opencv-python-headless
+numpy
+pytesseract
