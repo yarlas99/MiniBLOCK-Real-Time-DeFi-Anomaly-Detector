@@ -7,18 +7,18 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 
-@dataclass(frozen=True)
-class CandidateConfig:
+@dataclass(frozen=True) # creates a data class that is immutable (frozen) and provides methods like __init__, __repr__, and __eq__ automatically
+class CandidateConfig: # this class is used to store configuration parameters for candidate frame selection
     sampling_fps: float = 1.0
     change_threshold: float = 0.12
     stable_window: int = 3
     analysis_width: int = 320
     cache_version: int = 1
 
-
-def source_cache_key(video, dur, config):
-    video_path = Path(video)
-    stat = video_path.stat()
+# this function generates a unique cache key for a given video file, its duration, and the configuration parameters
+def source_cache_key(video, dur, config): 
+    video_path = Path(video) # video_path is a Path object from Python’s pathlib
+    stat = video_path.stat() # retrieves the file's status information, including size and modification time
     identity = (
         f"{video_path.resolve()}|{stat.st_size}|{stat.st_mtime_ns}|"
         f"{dur:.3f}|{json.dumps(asdict(config), sort_keys=True)}"
@@ -30,19 +30,24 @@ def load_candidate_cache(cache_path, cache_key):
     if not cache_path.exists():
         return None
     try:
-        cache = json.loads(cache_path.read_text(encoding="utf-8"))
+        cache = json.loads(cache_path.read_text(encoding="utf-8")) # reads the cache file and parses it as JSON
     except (json.JSONDecodeError, OSError):
         return None
-    if cache.get("cache_key") != cache_key:
+    if cache.get("cache_key") != cache_key: # checks if the cache key in the file matches the expected cache key; if not, it returns None
         return None
     candidates = cache.get("candidates", [])
-    if all(Path(candidate["frame_path"]).exists() for candidate in candidates):
+    if all(Path(candidate["frame_path"]).exists() for candidate in candidates): # checks if all the frame paths in the cached candidates exist; if they do, it returns the candidates
         return candidates
     return None
 
-
-def sample_video_frames(video, work, dur, config):
-    sample_dir = work / "candidates" / "samples"
+# this function samples frames from the video file and selects stable candidates based on the configuration parameters
+# it does this by first checking if there is a cached version of the candidates; 
+# if not, it uses ffmpeg to extract frames and then analyzes them for stability and quality
+# it determines which is stable based on visual change significance and quality, and returns a list of candidate frames
+# visual change significance is calculated using the Structural Similarity Index (SSIM) and histogram comparison between consecutive frames
+# SSIM means how similar two images are, and histogram comparison measures the distribution of pixel intensities in the images
+def sample_video_frames(video, work, dur, config): 
+    sample_dir = work / "candidates" / "samples" # creates a directory path for storing sampled frames from the video
     sample_dir.mkdir(parents=True, exist_ok=True)
 
     cache_path = work / "candidates" / "candidate_cache.json"
@@ -52,9 +57,13 @@ def sample_video_frames(video, work, dur, config):
         print(f"Loaded {len(cached)} cached visual candidates")
         return cached
 
-    for old_frame in sample_dir.glob("sample_*.jpg"):
-        old_frame.unlink()
+    # this loop iterates over all files in the sample_dir that match the pattern "sample_*.jpg" and deletes them to ensure that old frames do not interfere with the new sampling process
+    for old_frame in sample_dir.glob("sample_*.jpg"): 
+        old_frame.unlink() # unlink removes the file from the filesystem, effectively deleting it
 
+    # this line constructs a string that specifies the video filter parameters for ffmpeg
+    # including the desired frames per second (fps) and the width to which the frames should be scaled (analysis_width).
+    # The height is set to -2, which tells ffmpeg to automatically calculate the height while maintaining the aspect ratio of the video.
     vf = f"fps={config.sampling_fps:g},scale={config.analysis_width}:-2"
     subprocess.run(
         [
@@ -96,10 +105,14 @@ def select_stable_candidates(frame_paths, dur, config, cache_path, cache_key):
         return []
 
     change_scores = []
+
+    # this loop iterates over pairs of consecutive frames (left and right) to calculate the visual change significance between them
+
     for (_, left), (_, right) in zip(frames, frames[1:]):
         left_float = left.astype("float32")
         right_float = right.astype("float32")
-        mu_left = cv2.GaussianBlur(left_float, (11, 11), 1.5)
+        # mathematically gaussian blur means that the image is smoothed by averaging pixel values with a Gaussian kernel, which helps reduce noise and detail in the image
+        mu_left = cv2.GaussianBlur(left_float, (11, 11), 1.5) 
         mu_right = cv2.GaussianBlur(right_float, (11, 11), 1.5)
         mu_left_sq = mu_left * mu_left
         mu_right_sq = mu_right * mu_right
@@ -109,7 +122,7 @@ def select_stable_candidates(frame_paths, dur, config, cache_path, cache_key):
         sigma_cross = cv2.GaussianBlur(left_float * right_float, (11, 11), 1.5) - mu_cross
         c1 = (0.01 * 255) ** 2
         c2 = (0.03 * 255) ** 2
-        ssim_map = (
+        ssim_map = ( 
             (2 * mu_cross + c1) * (2 * sigma_cross + c2)
             / ((mu_left_sq + mu_right_sq + c1) * (sigma_left + sigma_right + c2))
         )

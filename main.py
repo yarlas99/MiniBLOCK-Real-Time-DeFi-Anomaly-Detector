@@ -3,7 +3,7 @@
 Video + Word transcript  ->  step-by-step how-to document (.docx) with screenshots.
 
 Usage:
-    python run.py video.mp4 transcript.docx -o howto.docx
+    python main.py video.mp4 transcript.docx -o howto.docx
 
 LLM provider (auto-detected, or set LLM_PROVIDER=azure|anthropic):
     Azure OpenAI : AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY,
@@ -24,6 +24,9 @@ from docx import Document
 from docx.shared import Inches
 from docx.table import Table
 from docx.text.paragraph import Paragraph
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).with_name(".env"), override=False)
 
 from frame_selection import generate_candidate_frames
 from deduplication import deduplicate_candidates

@@ -4,11 +4,13 @@ import hashlib
 import json
 from pathlib import Path
 
+
 def _cache_key(candidates, threshold):
     entries = []
     for candidate in sorted(candidates, key=lambda item: item["timestamp"]):
         path = Path(candidate["frame_path"])
         try:
+            # Include file metadata so replacing a frame invalidates its cached hash.
             stat = path.stat()
             identity = f"{path.resolve()}|{stat.st_size}|{stat.st_mtime_ns}"
         except OSError:
@@ -17,6 +19,7 @@ def _cache_key(candidates, threshold):
     return hashlib.sha256(
         (
             "|".join(entries)
+            # Threshold and algorithm version both affect duplicate grouping.
             + f"|phash_threshold={threshold}"
             + "|dedup_algorithm=dct-pHash-v1"
         ).encode("utf-8")
@@ -36,6 +39,7 @@ def _load_cache(cache_path, cache_key, candidates):
     indices = cache.get("retained_indices")
     if not isinstance(indices, list):
         return None
+    # Cached indices are valid only when they still point into this candidate list.
     if any(index < 0 or index >= len(candidates) for index in indices):
         return None
     if any(not Path(candidates[index]["frame_path"]).exists() for index in indices):
@@ -53,6 +57,8 @@ def _phash(frame, hash_size=8):
 
     pixels = frame.astype(np.float32)
     dct = cv2.dct(pixels)
+    # Low-frequency DCT values represent broad structure and tolerate small
+    # brightness, scale, and compression differences.
     low_frequency = dct[:hash_size, :hash_size].copy()
     low_frequency[0, 0] = 0
     median = float(np.median(low_frequency))
@@ -61,10 +67,12 @@ def _phash(frame, hash_size=8):
 
 
 def _hamming_distance(left, right):
+    # A differing bit marks a difference between the two perceptual hashes.
     return (left ^ right).bit_count()
 
 
 def _candidate_score(candidate):
+    # Prefer stable, sharp frames while slightly favoring frames at visual changes.
     stability = float(candidate.get("stability", 0.0))
     quality = float(candidate.get("quality", 0.0))
     change = float(candidate.get("visual_change_significance", 0.0))
@@ -126,6 +134,7 @@ def deduplicate_candidates(candidates, work, threshold=8):
     parent = list(range(len(valid_candidates)))
 
     def find(index):
+        # Path compression makes repeated group lookups efficient.
         while parent[index] != index:
             parent[index] = parent[parent[index]]
             index = parent[index]
@@ -137,6 +146,7 @@ def deduplicate_candidates(candidates, work, threshold=8):
         if left_root != right_root:
             parent[right_root] = left_root
 
+    # Group transitively: if A matches B and B matches C, all share one cluster.
     for left in range(len(valid_candidates)):
         for right in range(left):
             if _hamming_distance(hashes[left], hashes[right]) <= threshold:
@@ -151,6 +161,7 @@ def deduplicate_candidates(candidates, work, threshold=8):
     group_output = []
     retained = []
     for cluster in clusters:
+        # Keep the strongest candidate; prefer the earlier frame when scores tie.
         representative_index = max(
             cluster,
             key=lambda index: (

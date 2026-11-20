@@ -7,7 +7,7 @@ The CLI accepts a video and timestamped Word transcript and generates a Word how
 document:
 
 ```powershell
-python run.py video.mp4 transcript.docx -o howto.docx
+python main.py video.mp4 transcript.docx -o howto.docx
 ```
 
 Phase 1 generates cached visual candidates before transcript processing. Candidates
@@ -15,7 +15,7 @@ are sampled once per second by default, compared with SSIM and grayscale histogr
 and filtered into stable visual segments:
 
 ```powershell
-python run.py video.mp4 transcript.docx --sample-fps 1 --change-threshold 0.12 --stable-window 3
+python main.py video.mp4 transcript.docx --sample-fps 1 --change-threshold 0.12 --stable-window 3
 ```
 
 Candidate data is written to `work/candidates.json`, low-resolution analysis frames
@@ -29,7 +29,7 @@ distance at or below `--phash-threshold` are treated as near-duplicates; only th
 highest-quality representative is retained in each group:
 
 ```powershell
-python run.py video.mp4 transcript.docx --phash-threshold 8
+python main.py video.mp4 transcript.docx --phash-threshold 8
 ```
 
 Raw and deduplicated data are available in:
@@ -46,13 +46,13 @@ treating every timestamp as a separate step. Transcript timestamps remain the so
 of truth and sections use `title`, `text`, `start_time`, and `end_time`.
 
 ```powershell
-py run.py video.mp4 transcript.docx
+py main.py video.mp4 transcript.docx
 ```
 
 Use local grouping without an API call:
 
 ```powershell
-py run.py video.mp4 transcript.docx --deterministic-segments --section-duration 45
+py main.py video.mp4 transcript.docx --deterministic-segments --section-duration 45
 ```
 
 Segmentation output is written to `work/segmentation.json` and reused through
@@ -65,7 +65,7 @@ configurable window. Candidates are ranked using temporal proximity, visual chan
 stability, quality, and optional OCR/text similarity:
 
 ```powershell
-py run.py video.mp4 transcript.docx --match-window 5 --match-threshold 0.55
+py main.py video.mp4 transcript.docx --match-window 5 --match-threshold 0.55
 ```
 
 OCR is run only for the highest-ranked shortlist (`--match-ocr-limit 3` by default).
@@ -89,7 +89,7 @@ under `work/screenshots/`.
 Vision fallback is opt-in and runs only when deterministic scoring is ambiguous:
 
 ```powershell
-py -3.14 run.py video.mp4 transcript.docx --vision-fallback
+py -3.14 main.py video.mp4 transcript.docx --vision-fallback
 ```
 
 It sends at most `--vision-limit` shortlisted frames to Azure OpenAI or Anthropic,
@@ -127,3 +127,10 @@ py -3.14 -m unittest discover -s tests -v
 
 The synthetic tests cover Phases 1-6 without FFmpeg, sample media, OCR binaries, or
 LLM credentials.
+
+## API credentials
+
+Copy your provider's values into the project `.env` file. The application loads
+`.env` automatically; values already set in the shell take precedence. Keep real
+credentials out of Git. `.env` is ignored, while the checked-in `.env.example`
+contains placeholders only.
