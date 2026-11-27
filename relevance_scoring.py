@@ -46,8 +46,24 @@ def _cache_key(video, guide, candidates, args):
         "vision_low_confidence": getattr(args, "vision_low_confidence", 0.45),
         "vision_margin": getattr(args, "vision_margin", 0.08),
         "vision_threshold": getattr(args, "vision_threshold", 0.65),
-        "vision_provider": os.environ.get("LLM_PROVIDER")
-        or ("azure" if os.environ.get("AZURE_OPENAI_ENDPOINT") else "anthropic"),
+        "vision_provider": ( os.environ.get("LLM_PROVIDER") or ("azure" if os.environ.get("AZURE_OPENAI_ENDPOINT") 
+                                                                else "openai" if os.environ.get("OPENAI_API_KEY")
+                                                                else "anthropic"
+                                                                )
+                                                                ),
+        "vision_model": (
+                            os.environ.get("OPENAI_VISION_MODEL")
+                            or os.environ.get("OPENAI_MODEL")
+                            if os.environ.get("LLM_PROVIDER") == "openai"
+                            else os.environ.get("AZURE_OPENAI_DEPLOYMENT")
+                            if os.environ.get("LLM_PROVIDER") == "azure"
+                            else os.environ.get(
+                                "ANTHROPIC_VISION_MODEL",
+                                os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-4-5"),
+                            )
+),
+
+
     }, sort_keys=True)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 

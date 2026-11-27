@@ -57,7 +57,9 @@ def call_vision_model(section_text, shortlist):
     candidate_timestamp, candidate_frame_path, and score.
     """
     provider = os.environ.get("LLM_PROVIDER") or (
-        "azure" if os.environ.get("AZURE_OPENAI_ENDPOINT") else "anthropic"
+        "azure" if os.environ.get("AZURE_OPENAI_ENDPOINT") 
+        else "openai" if os.environ.get("OPENAI_VISION_MODEL")
+        else "anthropic"
     )
 
     prompt = {
@@ -91,6 +93,51 @@ def call_vision_model(section_text, shortlist):
             "mime_type": "image/jpeg",
             "base64": image_b64,
         })
+
+    if provider == "openai":
+        from openai import OpenAI
+
+        client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
+        content = [{
+            "type": "text",
+            "text": (
+                json.dumps(prompt)
+                + "\nThe images follow in the exact frame_ids order above."
+            ),
+        }]
+
+        for image in image_parts:
+            content.append({
+                "type": "image_url",
+                "image_url": {
+                    "url": (
+                        f"data:{image['mime_type']};base64,{image['base64']}"
+                    ),
+                    "detail": "high",
+                },
+            })
+
+        response = client.chat.completions.create(
+            model=os.environ.get(
+                "OPENAI_VISION_MODEL",
+                os.environ["OPENAI_MODEL"],
+            ),
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "Compare the screenshot images to the transcript section. "
+                        "Choose the best matching frame or null. Return JSON only."
+                    ),
+                },
+                {"role": "user", "content": content},
+            ],
+            response_format={"type": "json_object"},
+            temperature=0.1,
+            max_tokens=300,
+        )
+        return extract_json(response.choices[0].message.content)
+
 
     if provider == "azure":
         from openai import AzureOpenAI

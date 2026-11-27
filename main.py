@@ -5,9 +5,11 @@ Video + Word transcript  ->  step-by-step how-to document (.docx) with screensho
 Usage:
     python main.py video.mp4 transcript.docx -o howto.docx
 
-LLM provider (auto-detected, or set LLM_PROVIDER=azure|anthropic):
+    LLM provider (auto-detected, or set LLM_PROVIDER=azure|openai|anthropic):
     Azure OpenAI : AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY,
                    AZURE_OPENAI_DEPLOYMENT  (optional: AZURE_OPENAI_API_VERSION)
+    OpenAI       : OPENAI_API_KEY, OPENAI_MODEL
+                   (optional: OPENAI_VISION_MODEL)
     Anthropic    : ANTHROPIC_API_KEY  (optional: ANTHROPIC_MODEL)
 
 Requires ffmpeg + ffprobe on PATH.
@@ -100,8 +102,11 @@ PROMPT = SEGMENTATION_PROMPT
 
 def call_llm(prompt):
     provider = os.environ.get("LLM_PROVIDER") or (
-        "azure" if os.environ.get("AZURE_OPENAI_ENDPOINT") else "anthropic"
-    )
+                "azure" if os.environ.get("AZURE_OPENAI_ENDPOINT")
+                else "openai" if os.environ.get("OPENAI_API_KEY")
+                else "anthropic"
+                )
+
     if provider == "azure":
         from openai import AzureOpenAI
 
@@ -118,6 +123,28 @@ def call_llm(prompt):
             temperature=0.2,
         )
         return r.choices[0].message.content
+    
+    if provider == "openai":
+        from openai import OpenAI
+
+        client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
+
+        response = client.chat.completions.create(
+            model=os.environ["OPENAI_MODEL"],
+            messages=[
+                {"role": "system", "content": SYSTEM},
+                {"role": "user", "content": prompt},
+            ],
+            response_format={"type": "json_object"},
+            temperature=0.2,
+        )
+        return response.choices[0].message.content
+
+
+    
+
+
+
     import anthropic
 
     client = anthropic.Anthropic()
